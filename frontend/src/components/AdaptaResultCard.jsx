@@ -371,11 +371,7 @@ function GuardrailAlertCard({ data, guardrails }) {
   );
 }
 
-export default function AdaptaResultCard({ data, guardrails: propGuardrails }) {
-  if (data?.rejected || data?.rejection_details || guardrails?.status === 'BLOCKED') {
-    return <GuardrailAlertCard data={data} guardrails={guardrails} />
-  }
-
+function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
   const [activeTab, setActiveTab] = useState('sms')
   const [activeSubjectIdx, setActiveSubjectIdx] = useState(0)
   const [selectedVoice, setSelectedVoice] = useState('Corporate Executive')
@@ -1662,4 +1658,12 @@ export default function AdaptaResultCard({ data, guardrails: propGuardrails }) {
       })()}
     </div>
   )
+}
+
+export default function AdaptaResultCard(props) {
+  const g = props?.guardrails || props?.data?.guardrails;
+  if (props?.data?.rejected || props?.data?.rejection_details || g?.status === 'BLOCKED') {
+    return <GuardrailAlertCard data={props?.data} guardrails={g} />;
+  }
+  return <_InnerAdaptaResultCard {...props} />;
 }
