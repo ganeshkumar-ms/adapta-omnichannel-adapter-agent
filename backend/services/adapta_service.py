@@ -620,7 +620,7 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
                 modelId=MODEL_ID,
                 messages=sanitized_messages,
                 system=[{"text": ADAPTA_SYSTEM_PROMPT}],
-                inferenceConfig={"temperature": 0.2, "maxTokens": 4000}
+                inferenceConfig={"temperature": 0.0, "maxTokens": 4000}
             )
             raw_output = response['output']['message']['content'][0]['text']
             parsed = clean_and_parse_json(raw_output)
@@ -648,7 +648,7 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
                 modelId=FALLBACK_MODEL_ID,
                 messages=sanitized_messages,
                 system=[{"text": ADAPTA_SYSTEM_PROMPT}],
-                inferenceConfig={"temperature": 0.2, "maxTokens": 3800}
+                inferenceConfig={"temperature": 0.0, "maxTokens": 3800}
             )
             raw_output = response['output']['message']['content'][0]['text']
             parsed = clean_and_parse_json(raw_output)
