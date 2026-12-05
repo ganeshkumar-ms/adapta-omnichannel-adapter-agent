@@ -74,10 +74,15 @@ function _stripGreetingPrefix(raw, aiResponse) {
       'Security Policy'
     )
       .replace(/^BLOCKED_/i, '')
+      .replace(/\([^)]*\)/g, ' ')
+      .replace(/\[[^\]]*\]/g, ' ')
       .replace(/[_-]+/g, ' ')
       .replace(/^(?:Security(?:\s*&\s*Credential)?|AI Safety)\s+Guardrail\s+Block:\s*/i, '')
+      .replace(/[()\[\]:;,.!?/]+/g, ' ')
       .trim()
+    const dangling = new Set(['a', 'an', 'the', 'of', 'for', 'with', 'and', 'or', 'in', 'on', 'to', 'by', 'at', 'from', 'as', 'is'])
     const words = rawAction.split(/\s+/).filter(Boolean).slice(0, 3)
+    while (words.length > 1 && dangling.has(words[words.length - 1].toLowerCase())) words.pop()
     const cleanT = words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Request'
     const out = /blocked/i.test(cleanT) ? cleanT : `${cleanT} Blocked`
     return out.split(/\s+/).slice(0, 4).join(' ')
@@ -115,9 +120,11 @@ function _stripGreetingPrefix(raw, aiResponse) {
   if (/^(?:dear|hello|hi|hey)\b/i.test(cleaned) || /hope\s+you(?:'re|\s+are)\s+doing\s+well/i.test(cleaned)) return ''
 
   const stop = new Set(['a', 'an', 'the', 'this', 'that', 'for', 'of', 'with', 'and', 'or', 'in', 'on', 'to', 'as', 'is', 'it', 'by', 'at', 'from'])
-  const rawWords = cleaned.replace(/[,:;.!?()\[\]]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const noParens = cleaned.replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' ')
+  const rawWords = noParens.replace(/[,:;.!?()\[\]]+/g, ' ').trim().split(/\s+/).filter(Boolean)
   const meaningful = rawWords.filter(w => !stop.has(w.toLowerCase()))
   const pick = (meaningful.length >= 2 ? meaningful : rawWords).slice(0, 4)
+  while (pick.length > 1 && stop.has(pick[pick.length - 1].toLowerCase())) pick.pop()
   return pick.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
@@ -216,7 +223,7 @@ function deriveSmartTitle(userText, fileName, aiResponse) {
     console.warn('deriveSmartTitle error:', e)
   }
 
-  return 'Omnichannel Adaptation'
+  return 'New conversation'
 }
 
 function formatTimestamp(ts) {
@@ -268,7 +275,7 @@ export default function App() {
       if (!saved) return []
       const list = JSON.parse(saved).filter(s => s.messages && s.messages.length > 0)
       return list.map(s => {
-        let t = s.title || 'Omnichannel Adaptation'
+        let t = s.title || 'New conversation'
         let hasTopic = s.hasTopicTitle || false
         const _hasValidSavedTitle = s.title && !/^(?:new conversation|untitled|dear\b|hello\b|hi\b|hey\b|\d+[_-])/i.test(String(s.title).trim())
         if (!s.titleLocked && !_hasValidSavedTitle) {
@@ -679,7 +686,7 @@ export default function App() {
                     onClick={() => handleLoadSession(session.id)}
                   >
                     <small>{formatTimestamp(session.updatedAt || session.createdAt)}</small>
-                    <b>{session.title || 'Omnichannel Adaptation'}</b>
+                    <b>{session.title || 'New conversation'}</b>
                     <p>{getPreview(session.messages)}</p>
                   </button>
                 ))
