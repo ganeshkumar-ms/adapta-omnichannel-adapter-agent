@@ -691,6 +691,15 @@ export default function App() {
                   </button>
                 ))
               )}
+              {sessions.length > 3 && (
+                <button
+                  type="button"
+                  className="seeMoreOnly"
+                  onClick={() => { setSidebarOpen(window.innerWidth <= 768); setView('chat'); }}
+                >
+                  SEE MORE <span>+</span>
+                </button>
+              )}
             </div>
           </main>
         </section>
