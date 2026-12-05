@@ -598,7 +598,7 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
     return _enrich_enterprise_adapta_payload(base, clean, file_name)
 
 
-def adapt_message(content: str, file_name: str = "", conversation_history: list = None) -> dict:
+def adapt_message(content: str, file_name: str = "", conversation_history: list | None = None) -> dict:
     clean = (content or '').strip()
 
     if not file_name and (not conversation_history or len(conversation_history) <= 1):
