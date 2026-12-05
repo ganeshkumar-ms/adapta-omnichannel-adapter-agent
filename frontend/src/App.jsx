@@ -248,7 +248,8 @@ export default function App() {
       return list.map(s => {
         let t = s.title || 'Omnichannel Adaptation'
         let hasTopic = s.hasTopicTitle || false
-        if (!s.titleLocked) {
+        const _hasValidSavedTitle = s.title && !/^(?:new conversation|untitled|dear\b|hello\b|hi\b|hey\b|\d+[_-])/i.test(String(s.title).trim())
+        if (!s.titleLocked && !_hasValidSavedTitle) {
           const firstUser = (s.messages || []).find(m => m.role === 'user' && !isGreeting(m.content))
           const firstFile = (s.messages || []).find(m => m.file?.name)
           const firstAi = (s.messages || []).find(m => m.role === 'ai')
