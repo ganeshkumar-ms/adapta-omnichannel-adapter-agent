@@ -112,7 +112,7 @@ function deriveSmartTitle(userText, fileName, aiResponse) {
       return shorten(_stripGreetingPrefix(userText, aiResponse), 42)
     }
     if (fileName && typeof fileName === 'string') {
-      const base = fileName.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim()
+      const base = fileName.replace(/\.[^/.]+$/, '').replace(/^\d+[_-]+/, '').replace(/[-_]+/g, ' ').trim()
       if (base) {
         const formatted = base.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ')
         return shorten(formatted, 38)
@@ -133,8 +133,8 @@ function deriveSmartTitle(userText, fileName, aiResponse) {
       }
     }
 
-    if (userText && typeof userText === 'string' && !isGreeting(userText)) {
-      let clean = _stripGreetingPrefix(userText)
+    if (userText && typeof userText === "string" && !isGreeting(userText)) {
+      let clean = _stripGreetingPrefix(userText, aiResponse)
       clean = clean.replace(/^(?:can you|please|kindly|could you|would you|i want to|i need to|help me|can u|plz|tell me|explain)\s+/i, '')
       clean = clean.replace(/^(?:adapt|transform|reformat|tailor|optimize|distribute|write)\s+(?:this|the|my|our|an?|some)?\s*/i, '')
       clean = clean.replace(/^(?:message|announcement|content|email|copy|campaign)\s+(?:for|on|about|regarding)?\s*/i, '')
