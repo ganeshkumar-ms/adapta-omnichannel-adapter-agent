@@ -21,13 +21,13 @@ def render_html(file_path: Path, display_name: str) -> str:
 <title>{html.escape(display_name)} - ADAPTA Viewer</title>
 <style>
   :root {{
-    --bg: #15000e;
-    --panel: #26071c;
-    --line: rgba(255, 0, 173, 0.2);
+    --bg: #04182b;
+    --panel: #08243d;
+    --line: rgba(56, 189, 248, 0.2);
     --text: #ffffff;
-    --muted: #b88ba8;
-    --a1: #ff00ad;
-    --a2: #650046;
+    --muted: #94a3b8;
+    --a1: #38bdf8;
+    --a2: #0284c7;
   }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
@@ -48,9 +48,9 @@ def render_html(file_path: Path, display_name: str) -> str:
   .titleWrap {{ display: flex; align-items: center; gap: 10px; }}
   .title {{ font-size: 16px; font-weight: 700; color: #fff; }}
   .badge {{
-    background: rgba(255, 0, 173, 0.15);
+    background: rgba(56, 189, 248, 0.15);
     color: var(--a1);
-    border: 1px solid rgba(255, 0, 173, 0.4);
+    border: 1px solid rgba(56, 189, 248, 0.4);
     padding: 3px 8px;
     border-radius: 6px;
     font-size: 11px;
@@ -67,7 +67,7 @@ def render_html(file_path: Path, display_name: str) -> str:
   pre {{
     font-family: 'JetBrains Mono', 'Fira Code', monospace;
     font-size: 13px;
-    color: #ffd6f3;
+    color: #e2e8f0;
     white-space: pre-wrap;
     word-break: break-word;
   }}
