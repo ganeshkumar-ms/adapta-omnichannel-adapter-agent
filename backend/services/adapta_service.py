@@ -375,9 +375,9 @@ def _extract_key_amount_deadline_ref(source_text: str) -> tuple[str, str, str]:
         if not re.match(r'^(?:within|by|on)\b', deadline, re.I):
             deadline = f'by {deadline}'
 
-    # 3. Account / Loan / Ref ID
+    # 3. Account / Loan / Ref ID (supports LN-9921 and LN-2026-9921)
     ref_id = ''
-    m_ref = re.search(r'\b([A-Z]{2,5}-\d{4}-\d{3,8})\b', clean)
+    m_ref = re.search(r'\b([A-Z]{2,5}-\d{3,8}(?:-\d{3,8})?)\b', clean)
     if m_ref:
         ref_id = m_ref.group(1)
 
@@ -415,13 +415,26 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
                 sms_txt = sms_obj.get("text", "")
                 missing_amt = bool(amt and amt.lower().replace(' ', '') not in sms_txt.lower().replace(' ', ''))
                 missing_dl = bool(deadline and deadline.lower() not in sms_txt.lower() and not re.search(r'\b\d+\s*days?\b', sms_txt, re.I))
-                if missing_amt or missing_dl:
-                    acct_part = f"Acct {ref_id}: " if ref_id else ""
+                if missing_amt or missing_dl or (ref_id and ref_id.lower() not in sms_txt.lower()):
+                    m_cust = re.search(r'(?:customer|dear|client|name)\s*[:\-]\s*([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})', clean)
+                    cust_name = m_cust.group(1).strip() if m_cust else ""
+                    if cust_name and ref_id:
+                        prefix = f"{cust_name} ({ref_id}): "
+                    elif cust_name:
+                        prefix = f"{cust_name}: "
+                    elif ref_id:
+                        prefix = f"Acct {ref_id}: "
+                    else:
+                        prefix = ""
                     amt_part = f"Pay {amt} " if amt else "Action required "
-                    dl_part = f"{deadline}. " if deadline else ""
-                    rebuilt = f"{acct_part}{amt_part}{dl_part}Pay via portal or branch. Reply STOP to opt out."
+                    dl_part = f"{deadline}" if deadline else ""
+                    portal_part = " via online portal" if "portal" in clean.lower() else ""
+                    rebuilt = f"{prefix}{amt_part}{dl_part}{portal_part}. Reply STOP to opt out.".replace(" .", ".")
                     if len(rebuilt) > 160:
-                        rebuilt = f"{acct_part}{amt_part}{dl_part}Reply STOP to opt out."
+                        acct_only = f"Acct {ref_id}: " if ref_id else ""
+                        rebuilt = f"{acct_only}{amt_part}{dl_part}. Reply STOP to opt out.".replace(" .", ".")
+                    if len(rebuilt) > 160:
+                        rebuilt = f"{amt_part}{dl_part}. Reply STOP to opt out.".replace(" .", ".")
                     sms_obj["text"] = rebuilt[:160]
                     sms_obj["char_count"] = len(sms_obj["text"])
 
