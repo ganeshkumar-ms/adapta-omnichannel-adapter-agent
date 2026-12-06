@@ -313,6 +313,8 @@ export default function App() {
   const [titleDraft, setTitleDraft] = useState('')
   const [inputVal, setInputVal] = useState('')
   const [copiedMsgId, setCopiedMsgId] = useState(null)
+  const [editingMsgId, setEditingMsgId] = useState(null)
+  const [editingText, setEditingText] = useState('')
 
   function handleCopyUserText(msgId, text) {
     const clean = String(text || '').trim()
@@ -322,11 +324,22 @@ export default function App() {
     setTimeout(() => setCopiedMsgId(prev => (prev === msgId ? null : prev)), 1500)
   }
 
-  function handleEditUserText(text) {
+  function handleStartEditUserText(msgId, text) {
     const clean = String(text || '').trim()
     if (!clean) return
-    setInputVal(clean)
-    setTimeout(() => document.querySelector('.composer input:not([type="file"])')?.focus(), 0)
+    setEditingMsgId(msgId)
+    setEditingText(clean)
+  }
+
+  function handleSaveEditUserText(msgIdx, newText) {
+    const clean = String(newText || '').trim()
+    if (!clean || loading) return
+    const truncated = messages.slice(0, msgIdx)
+    setEditingMsgId(null)
+    setEditingText('')
+    setMessages(truncated)
+    setSessions(prev => prev.map(s => s.id === currentSessionId ? { ...s, messages: truncated } : s))
+    executeSend(clean, null, currentSessionId, truncated)
   }
   const [selectedFile, setSelectedFile] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -835,9 +848,10 @@ export default function App() {
                   </div>
                 )}
 
-                {messages.map(msg => {
+                {messages.map((msg, idx) => {
                   if (msg.role === 'user') {
                     const hasUserText = Boolean(msg.content && String(msg.content).trim())
+                    const isEditing = editingMsgId === msg.id
                     return (
                       <div key={msg.id} className="userMsgGroup">
                         <div className="bubble user">
@@ -862,11 +876,52 @@ export default function App() {
                               </div>
                             </button>
                           )}
-                          {hasUserText && (
-                            <div style={{ marginTop: msg.file ? '8px' : '0' }}>{msg.content}</div>
+                          {isEditing ? (
+                            <div className="userInlineEdit">
+                              <textarea
+                                className="userInlineTextarea"
+                                value={editingText}
+                                onChange={e => setEditingText(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault()
+                                    handleSaveEditUserText(idx, editingText)
+                                  } else if (e.key === 'Escape') {
+                                    setEditingMsgId(null)
+                                    setEditingText('')
+                                  }
+                                }}
+                                rows={Math.min(6, Math.max(2, editingText.split('\n').length))}
+                                autoFocus
+                              />
+                              <div className="userInlineEditActions">
+                                <button
+                                  type="button"
+                                  className="userInlineCancelBtn"
+                                  onClick={() => {
+                                    setEditingMsgId(null)
+                                    setEditingText('')
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className="userInlineSaveBtn"
+                                  disabled={!editingText.trim()}
+                                  onClick={() => handleSaveEditUserText(idx, editingText)}
+                                >
+                                  Send
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            hasUserText && (
+                              <div style={{ marginTop: msg.file ? '8px' : '0' }}>{msg.content}</div>
+                            )
                           )}
                         </div>
-                        {hasUserText && (
+                        {hasUserText && !isEditing && (
                           <div className="userMsgActions">
                             <button
                               type="button"
@@ -889,7 +944,7 @@ export default function App() {
                             <button
                               type="button"
                               className="userMsgActionBtn"
-                              onClick={() => handleEditUserText(msg.content)}
+                              onClick={() => handleStartEditUserText(msg.id, msg.content)}
                               title="Edit"
                               aria-label="Edit"
                             >
