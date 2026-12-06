@@ -625,13 +625,14 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
         }
     safe_text = sanitized_res['text']
     if not file_name:
-        from .enterprise_security import classify_user_intent
+        from .enterprise_security import classify_user_intent, build_anti_repeat_note
         has_hist_doc = any(len(str(m.get('content', ''))) > 120 for m in (conversation_history or []))
         intent_res = classify_user_intent(
             safe_text,
             agent_id='adapta',
             has_document=has_hist_doc,
             is_followup_on_active_doc=has_hist_doc,
+            conversation_history=conversation_history,
         )
         if intent_res['intent'] == 'clarify':
             return {
@@ -641,6 +642,9 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
             }
         if intent_res.get('corrections'):
             safe_text = f"{safe_text}\n(Interpreted request: {intent_res['normalized_text']})"
+        anti_repeat = build_anti_repeat_note(conversation_history)
+        if anti_repeat:
+            safe_text = f"{safe_text}{anti_repeat}"
 
     try:
         client = get_bedrock_client()
