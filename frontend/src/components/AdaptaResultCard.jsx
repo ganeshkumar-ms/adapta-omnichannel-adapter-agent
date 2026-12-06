@@ -389,6 +389,7 @@ function GuardrailAlertCard({ data, guardrails }) {
 }
 
 function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
+  const [showRiskFlags, setShowRiskFlags] = useState(false)
   const [activeTab, setActiveTab] = useState('sms')
   const [activeSubjectIdx, setActiveSubjectIdx] = useState(0)
   const [selectedVoice, setSelectedVoice] = useState('Corporate Executive')
@@ -631,15 +632,16 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
       <div className="adpTopBar">
         <span
           className={`adpGuardrailBadge ${guardrails?.status === 'BLOCKED' ? 'blocked' : 'passed'}`}
-          title={guardrails?.risk_flags?.length > 0 ? guardrails.risk_flags.map(f => f.flag_code).join(', ') : undefined}
-          style={guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED' ? { color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)', background: 'rgba(251, 191, 36, 0.1)', whiteSpace: 'nowrap' } : undefined}
+          title={guardrails?.risk_flags?.length > 0 ? 'Click to view flag details' : undefined}
+          onClick={() => guardrails?.risk_flags?.length > 0 && setShowRiskFlags(v => !v)}
+          style={guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED' ? { color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)', background: 'rgba(251, 191, 36, 0.1)', whiteSpace: 'nowrap', cursor: 'pointer' } : undefined}
         >
           <ShieldIcon />
           <span>
             {guardrails?.status === 'BLOCKED'
               ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
               : guardrails?.risk_flags?.length > 0
-              ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'})`
+              ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'}) ${showRiskFlags ? '▲' : '▼'}`
               : guardrails?.status === 'REDACTED'
               ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
               : 'Verification: Passed'}
@@ -652,6 +654,20 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
           </span>
         )}
       </div>
+
+      {showRiskFlags && guardrails?.risk_flags?.length > 0 && (
+        <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.85)', border: '1px solid rgba(251, 191, 36, 0.4)', fontSize: '12px', color: '#e2e8f0' }}>
+          <div style={{ fontWeight: 700, color: '#fbbf24', marginBottom: '6px' }}>Human Review Flags ({guardrails.risk_flags.length})</div>
+          <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '5px' }}>
+            {guardrails.risk_flags.map((rf, idx) => (
+              <li key={idx}>
+                <strong style={{ color: '#fde68a' }}>{rf.flag_code}</strong>{rf.severity ? ` [${rf.severity}]` : ''}: {rf.description}
+                {rf.evidence ? <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>Evidence: {rf.evidence}</div> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* 1. EXECUTIVE SCORE HEADER */}
       <div className="readinessCard">
