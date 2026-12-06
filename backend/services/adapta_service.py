@@ -415,9 +415,10 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
                 sms_txt = sms_obj.get("text", "")
                 missing_amt = bool(amt and amt.lower().replace(' ', '') not in sms_txt.lower().replace(' ', ''))
                 missing_dl = bool(deadline and deadline.lower() not in sms_txt.lower() and not re.search(r'\b\d+\s*days?\b', sms_txt, re.I))
-                if missing_amt or missing_dl or (ref_id and ref_id.lower() not in sms_txt.lower()):
-                    m_cust = re.search(r'(?:customer|dear|client|name)\s*[:\-]\s*([A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+){0,2})', clean)
-                    cust_name = m_cust.group(1).strip() if m_cust else ""
+                m_cust = re.search(r'(?:customer|dear|client|name)\s*[:\-]\s*([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,2})', source_text or '', re.I)
+                cust_name = m_cust.group(1).strip() if m_cust else ""
+                missing_cust = bool(cust_name and cust_name.split()[0].lower() not in sms_txt.lower())
+                if missing_amt or missing_dl or (ref_id and ref_id.lower() not in sms_txt.lower()) or missing_cust:
                     if cust_name and ref_id:
                         prefix = f"{cust_name} ({ref_id}): "
                     elif cust_name:
