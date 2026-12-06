@@ -530,6 +530,11 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
     comp_pct = max(25, min(85, round((1 - min(len(clean), 600) / max(len(clean) + 160, 1)) * 100)))
     dyn_score = max(72, min(97, 82 + min(15, word_cnt // 8)))
 
+    sent_cnt = max(1, len(re.findall(r'[.!?]+', clean)))
+    avg_wps = round(word_cnt / sent_cnt, 1)
+    grade_num = max(5, min(14, round(avg_wps * 0.45 + 3)))
+    read_label = "Universal" if grade_num <= 8 else ("Standard" if grade_num <= 11 else "Executive")
+
     base = {
         "type": "adaptation",
         "adaptation_readiness": {
@@ -541,7 +546,7 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
             "channels_adapted": 7,
             "character_compression": f"{comp_pct}%",
             "tone_consistency": f"{min(99, dyn_score + 4)}%",
-            "readability_grade": "Grade 8 · Universal"
+            "readability_grade": f"Grade {grade_num} · {read_label}"
         },
         "channels": {
             "email": {
