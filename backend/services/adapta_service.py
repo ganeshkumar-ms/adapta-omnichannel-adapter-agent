@@ -638,7 +638,7 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
                     "message": reply_text
                 }
 
-    sanitized_res = guardrail_service.sanitize_input(clean)
+    sanitized_res = guardrail_service.sanitize_input(clean, is_document=bool(file_name))
     if sanitized_res.get('blocked'):
         return {
             'type': 'chat',
