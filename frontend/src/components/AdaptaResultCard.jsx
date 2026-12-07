@@ -456,11 +456,15 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
     ? data.omnichannel_payload
     : {}
 
-  const rawScore = typeof readiness.score === 'number' ? readiness.score : 92
-  const statusRaw = toText(readiness.status, 'OPTIMAL_ADAPTATION').toUpperCase()
-  // Synchronize status and score so they never contradict each other
+  const channelCount = Object.values(channels).filter(v => v && (typeof v === 'string' ? v.trim() : Object.keys(v).length > 0)).length
+  const computedFallbackScore = Math.max(
+    0,
+    Math.min(100, Math.round((channelCount / 7) * 85) + (Object.keys(strategy).length > 0 ? 8 : 0) + (Object.keys(brandVoice).length > 0 ? 7 : 0))
+  )
+  const rawScore = typeof readiness.score === 'number' ? readiness.score : computedFallbackScore
+  const statusRaw = toText(readiness.status, rawScore >= 85 ? 'OPTIMAL_ADAPTATION' : rawScore >= 60 ? 'ADAPTED_WITH_CAUTION' : 'REVISION_REQUIRED').toUpperCase()
   const isRevisionStatus = statusRaw.includes('REVISION') || statusRaw.includes('RESTRUCTUR') || statusRaw.includes('REJECT')
-  const score = isRevisionStatus && rawScore >= 75 ? 58 : rawScore
+  const score = isRevisionStatus && rawScore >= 75 ? Math.max(25, Math.min(59, rawScore - 25)) : rawScore
   const status = score >= 85
     ? 'OPTIMAL ADAPTATION'
     : score >= 60
@@ -697,7 +701,7 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
         <div className="adpPanelHead">
           <span className="adpPanelTitle">1. BRAND VOICE GOVERNANCE</span>
           <span className="adpPanelBadge">
-            Active Tone: {selectedVoice} · Alignment: {toText(brandVoice.alignment_score || metrics.tone_consistency, '97%')}
+            Active Tone: {selectedVoice} · Alignment: {toText(brandVoice.alignment_score || metrics.tone_consistency, `${Math.min(100, Math.max(0, score))}%`)}
           </span>
         </div>
         <div className="adpVoiceRow">
@@ -1310,7 +1314,7 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
             campaign_strategy: {
               suggested_audience: activeChannelMeta.audience,
               primary_cta: emailCta,
-              tone_consistency: toText(brandVoice.alignment_score || metrics.tone_consistency, '97%')
+              tone_consistency: toText(brandVoice.alignment_score || metrics.tone_consistency, `${Math.min(100, Math.max(0, score))}%`)
             },
             channels: {
               sms: {
