@@ -353,18 +353,21 @@ def _extract_source_facts(source_text: str) -> list:
 def _extract_key_amount_deadline_ref(source_text: str) -> tuple[str, str, str]:
     clean = re.sub(r'\s+', ' ', (source_text or '')).strip()
 
-    # 1. Primary monetary amount (prefer Total Amount Due / full amount)
+    # 1. Primary monetary amount (strictly match explicit due/payable amounts; never grab Opening/Starting Balance)
     amt = ''
     m_total = re.search(
-        r'(?:total\s+amount\s+due(?:\s+now)?|full\s+amount\s+of|amount\s+due)\s*[:=\-]?\s*((?:Rs\.?|INR|\$|€|£)\s?\d[\d,]*(?:\.\d{1,2})?)',
+        r'(?:total\s+amount\s+due(?:\s+now)?|minimum\s+(?:total\s+)?due|total\s+due|balance\s+due|payment\s+due|amount\s+due|amount\s+payable|payable\s+amount|full\s+amount\s+of)\s*[:=\-]?\s*((?:Rs\.?|INR|\$|€|£)\s?\d[\d,]*(?:\.\d{1,2})?)',
         clean, re.I
     )
     if m_total:
         amt = m_total.group(1).strip()
     else:
-        m_any = re.search(r'((?:Rs\.?|INR|\$|€|£)\s?\d[\d,]*(?:\.\d{1,2})?)', clean, re.I)
-        if m_any:
-            amt = m_any.group(1).strip()
+        m_pay = re.search(
+            r'\bpay(?:ment)?\s+(?:of\s+)?((?:Rs\.?|INR|\$|€|£)\s?\d[\d,]*(?:\.\d{1,2})?)',
+            clean, re.I
+        )
+        if m_pay:
+            amt = m_pay.group(1).strip()
 
     # 2. Primary deadline / due date
     deadline = ''
@@ -448,7 +451,9 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
                 missing_dl = bool(deadline and deadline.lower() not in p_body.lower())
                 if missing_amt or missing_dl:
                     acct_part = f"Acct {ref_id}: " if ref_id else ""
-                    push_obj["body"] = f"{acct_part}{amt} due {deadline}. Tap to review.".replace("due by ", "by ").strip()[:105]
+                    due_part = f" due {deadline}".replace("due by ", "by ") if deadline else " due"
+                    amt_str = amt if amt else "Action required"
+                    push_obj["body"] = f"{acct_part}{amt_str}{due_part if amt else ''}. Tap to review.".strip()[:105]
 
             in_app_obj = channels.get("in_app")
             if isinstance(in_app_obj, dict):
@@ -457,7 +462,9 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
                 missing_dl = bool(deadline and deadline.lower() not in ia_body.lower())
                 if missing_amt or missing_dl:
                     acct_part = f"Acct {ref_id} — " if ref_id else ""
-                    in_app_obj["body"] = f"{acct_part}Amount due: {amt} ({deadline}). Review payment options now.".strip()[:140]
+                    dl_suffix = f" ({deadline})" if deadline else ""
+                    amt_label = f"Amount due: {amt}{dl_suffix}." if amt else f"Action required{dl_suffix}."
+                    in_app_obj["body"] = f"{acct_part}{amt_label} Review payment options now.".strip()[:140]
 
     if "campaign_strategy" not in parsed or not isinstance(parsed.get("campaign_strategy"), dict):
         parsed["campaign_strategy"] = {
