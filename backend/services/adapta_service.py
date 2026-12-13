@@ -400,9 +400,15 @@ def _strip_fake_placeholders(text: str, source_text: str = "") -> str:
     src_low = (source_text or '').lower()
     def _keep_only_real_url(m: re.Match) -> str:
         url = m.group(0)
-        if url.lower().rstrip('.,;)') in src_low:
-            return url
-        if re.search(r'(?:ent\.link|example\.com|example\.org|short\.link|your-?portal|acme\.|placeholder)', url, re.I):
+        norm_url = url.lower().rstrip('.,;)')
+        if src_low:
+            # Pure grounding: only retain URLs (or hosts) that actually appear in source_text
+            host_m = re.match(r'https?://([^/\s]+)', norm_url)
+            host = host_m.group(1) if host_m else ''
+            if norm_url in src_low or (host and host in src_low):
+                return url
+            return ''
+        if re.search(r'(?:example\.(?:com|org|net)|placeholder)', norm_url, re.I):
             return ''
         return url
     s = re.sub(r'https?://[^\s<>"\']+', _keep_only_real_url, s)
