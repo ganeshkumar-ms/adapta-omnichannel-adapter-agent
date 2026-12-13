@@ -562,9 +562,11 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
         }
 
     if "brand_voice" not in parsed or not isinstance(parsed.get("brand_voice"), dict):
+        readiness_score = parsed.get("adaptation_readiness", {}).get("score")
+        fallback_align = f"{min(99, max(60, int(readiness_score) + 2))}%" if isinstance(readiness_score, (int, float)) else "N/A"
         parsed["brand_voice"] = {
             "voice_profile": "Corporate Executive & Customer-First",
-            "alignment_score": parsed.get("metrics", {}).get("tone_consistency") or "97%",
+            "alignment_score": parsed.get("metrics", {}).get("tone_consistency") or fallback_align,
             "tone_attributes": ["Authoritative", "Clear", "Action-Oriented", "Compliant"],
             "voice_assessment": "Maintains uniform company brand voice across Outlook Email, LinkedIn B2B, WhatsApp, and concise SMS/Push alerts."
         }
@@ -638,6 +640,21 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
     wa_link_line = f"\n\nReview now: {real_url}" if real_url else ""
     x_link_part = f" {real_url}" if real_url else ""
 
+    # Compute channel engagement estimates dynamically from readability, conciseness, and readiness score
+    clarity_factor = max(0.0, min(1.0, (14 - grade_num) / 9.0))
+    score_factor = max(0.0, min(1.0, (dyn_score - 60) / 40.0))
+    q_idx = (clarity_factor * 0.45) + (score_factor * 0.55)
+    email_open = round(26 + q_idx * 24)
+    email_ctr = round(4.2 + q_idx * 6.5, 1)
+    sms_open = round(84 + q_idx * 14)
+    sms_ctr = round(8 + q_idx * 9)
+    wa_read = round(78 + q_idx * 17)
+    wa_ctr = round(12 + q_idx * 11)
+    push_tap = round(10 + q_idx * 12)
+    li_eng = round(2.5 + q_idx * 3.5, 1)
+    x_eng = round(1.8 + q_idx * 2.4, 1)
+    inapp_conv = round(18 + q_idx * 20)
+
     base = {
         "type": "adaptation",
         "adaptation_readiness": {
@@ -661,7 +678,7 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "body": f"Dear Valued Stakeholder,\n\nWe are sharing an official enterprise update regarding {first_line}.\n\nKey Verified Highlights:\n• {preview}\n• All dates, figures, and operational terms remain strictly aligned with policy\n• Immediate access available across enterprise web and mobile portals\n\nPlease select the action button below to review the complete details and confirm any required next steps.",
                 "cta": "Review Full Details",
                 "audience": "Registered Enterprise Recipients",
-                "est_engagement": "44% Open Rate · 9.2% CTR"
+                "est_engagement": f"{email_open}% Open Rate · {email_ctr}% CTR"
             },
             "sms": {
                 "text": f"Enterprise Alert: {first_line}. Reply STOP to opt out.",
@@ -669,13 +686,13 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "compliance": "Reply STOP to opt out",
                 "audience": "Subscribed Mobile Contacts",
                 "cta": "Review Official Notice",
-                "est_engagement": "98% Open Rate · 15% CTR"
+                "est_engagement": f"{sms_open}% Open Rate · {sms_ctr}% CTR"
             },
             "whatsapp": {
                 "text": f"*Official Enterprise Update: {first_line}*\n\n{preview}\n\n*Key Takeaways:*\n• Verified policy and timeline alignment\n• Direct self-service access available{wa_link_line}",
                 "audience": "Opted-In WhatsApp Contacts",
                 "cta": "Review Details",
-                "est_engagement": "94% Read Rate · 21% CTR"
+                "est_engagement": f"{wa_read}% Read Rate · {wa_ctr}% CTR"
             },
             "push": {
                 "title": f"Update: {first_line[:32]}",
@@ -683,13 +700,13 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "deep_link": "app://enterprise/updates",
                 "audience": "Mobile App Users",
                 "cta": "Tap Notification",
-                "est_engagement": "19% Direct Tap Rate"
+                "est_engagement": f"{push_tap}% Direct Tap Rate"
             },
             "linkedin": {
                 "post": f"We are pleased to share a key enterprise update regarding {first_line}.\n\nDelivering transparent, fact-verified communication across every stakeholder touchpoint remains central to our operational standard.\n\n{preview}\n\nExplore how this initiative strengthens enterprise governance and stakeholder clarity.\n\n#EnterpriseGovernance #OperationalExcellence #CustomerExperience #DigitalTransformation",
                 "audience": "B2B Professionals & Industry Stakeholders",
                 "cta": "Read Announcement",
-                "est_engagement": "5.1% Engagement Rate"
+                "est_engagement": f"{li_eng}% Engagement Rate"
             },
             "twitter": {
                 "tweet": _trim_word_boundary(f"Official Update: {first_line}.{x_link_part} #Enterprise #Governance", 280),
@@ -699,7 +716,7 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 ],
                 "audience": "Public & Industry Followers",
                 "cta": "View Thread",
-                "est_engagement": "3.4% Engagement Rate"
+                "est_engagement": f"{x_eng}% Engagement Rate"
             },
             "in_app": {
                 "headline": f"Important Update: {first_line[:42]}",
@@ -707,7 +724,7 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "action_button": "Review Now",
                 "audience": "Active Portal Users",
                 "cta": "Review Now",
-                "est_engagement": "33% Conversion Rate"
+                "est_engagement": f"{inapp_conv}% Conversion Rate"
             }
         },
         "recommendations": [
