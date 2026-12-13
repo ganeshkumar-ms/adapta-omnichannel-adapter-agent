@@ -369,15 +369,17 @@ def _extract_key_amount_deadline_ref(source_text: str) -> tuple[str, str, str]:
         if m_pay:
             amt = m_pay.group(1).strip()
 
-    # 2. Primary deadline / due date
+    # 2. Primary deadline / due date (supports DD Month YYYY, Month DD YYYY, YYYY-MM-DD, DD/MM/YYYY, within N days)
     deadline = ''
+    _months = r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)'
+    _date_val = rf'(?:\d{{1,2}}\s+{_months}\s+\d{{4}}|{_months}\s+\d{{1,2}},?\s+\d{{4}}|\d{{4}}-\d{{2}}-\d{{2}}|\d{{1,2}}[/-]\d{{1,2}}[/-]\d{{2,4}})'
     m_dl = re.search(
-        r'(within\s+\d+\s+(?:calendar\s+|business\s+|working\s+)?days|\b(?:by|on\s+or\s+before|due\s+date[:\s]*)\s*(?:\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}))',
+        rf'(within\s+\d+\s+(?:calendar\s+|business\s+|working\s+)?days|\b(?:by|on\s+or\s+before|before|effective|due\s+date[:\s]*)\s*{_date_val})',
         clean, re.I
     )
     if m_dl:
         deadline = re.sub(r'^due\s+date[:\s]*', '', m_dl.group(1), flags=re.I).strip()
-        if not re.match(r'^(?:within|by|on)\b', deadline, re.I):
+        if not re.match(r'^(?:within|by|on|before|effective)\b', deadline, re.I):
             deadline = f'by {deadline}'
 
     # 3. Account / Loan / Ref ID (supports LN-9921 and LN-2026-9921)
@@ -389,13 +391,123 @@ def _extract_key_amount_deadline_ref(source_text: str) -> tuple[str, str, str]:
     return amt, deadline, ref_id
 
 
-def _strip_fake_placeholders(text: str) -> str:
+def _strip_fake_placeholders(text: str, source_text: str = "") -> str:
     if not isinstance(text, str):
         return text
     s = re.sub(r'\b1800-[Xx*]{3,4}-[Xx*]{3,4}\b', 'our payment portal', text)
-    s = re.sub(r'\[(?:link|url|number|phone|portal\s*link)\]', 'payment portal', s, flags=re.I)
+    s = re.sub(r'\[(?:link|url|number|phone|portal\s*link|insert[^\]]*)\]', 'payment portal', s, flags=re.I)
+    # Remove any fabricated/placeholder URLs that do not exist in the source text
+    src_low = (source_text or '').lower()
+    def _keep_only_real_url(m: re.Match) -> str:
+        url = m.group(0)
+        if url.lower().rstrip('.,;)') in src_low:
+            return url
+        if re.search(r'(?:ent\.link|example\.com|example\.org|short\.link|your-?portal|acme\.|placeholder)', url, re.I):
+            return ''
+        return url
+    s = re.sub(r'https?://[^\s<>"\']+', _keep_only_real_url, s)
+    s = re.sub(r'\b(?:Review\s+details|Review\s+now|Visit|Open)\s*:\s*(?=(?:Reply\s+STOP|\.|,|$))', '', s, flags=re.I)
     s = re.sub(r'\s{2,}', ' ', s).strip()
     return s
+
+
+def _trim_word_boundary(text: str, max_len: int) -> str:
+    """Trims text to <= max_len on a clean word boundary without cutting mid-word."""
+    s = re.sub(r'\s+', ' ', (text or '')).strip()
+    if max_len <= 0:
+        return ''
+    if len(s) <= max_len:
+        return s
+    cut = s[:max_len].rstrip()
+    if ' ' in cut:
+        cut = cut.rsplit(' ', 1)[0].rstrip(' ,;:-')
+    return cut
+
+
+def _enforce_sms_accuracy(sms_obj: dict, source_text: str, file_name: str = "") -> dict:
+    """
+    Pure-logic SMS accuracy & GSM-160 compliance enforcer:
+    - Strips markdown & fabricated URLs/placeholders not present in source_text
+    - Guarantees verified source facts (amount, deadline/date, ref ID, real URL) survive intact
+    - Guarantees 'Reply STOP to opt out.' is present and never truncated
+    - Guarantees total length <= 160 chars on clean word boundaries and exact char_count == len(text)
+    """
+    clean = re.sub(r'\s+', ' ', (source_text or '')).strip()
+    amt, deadline, ref_id = _extract_key_amount_deadline_ref(source_text)
+    m_cust = re.search(r'(?:customer|dear|client|name)\s*[:\-]\s*([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,2})', source_text or '', re.I)
+    cust_name = m_cust.group(1).strip() if m_cust else ""
+    m_url = re.search(r'https?://[^\s<>"\']+', clean)
+    real_url = m_url.group(0).rstrip('.,;)') if m_url else ""
+
+    raw_sms = _strip_fake_placeholders(sms_obj.get("text", ""), source_text)
+    # Strip markdown emphasis/headers that do not render in plain SMS
+    raw_sms = re.sub(r'[*_`#]+', '', raw_sms)
+    raw_sms = re.sub(r'\s+', ' ', raw_sms).strip()
+
+    opt_out = "Reply STOP to opt out."
+    has_opt_out = bool(re.search(r'\bstop\b', raw_sms, re.I))
+
+    def _norm(s: str) -> str:
+        return re.sub(r'\s+', '', (s or '').lower())
+
+    missing_amt = bool(amt and _norm(amt) not in _norm(raw_sms))
+    missing_dl = bool(deadline and deadline.lower() not in raw_sms.lower() and not re.search(r'\b\d+\s*days?\b', raw_sms, re.I))
+    missing_ref = bool(ref_id and ref_id.lower() not in raw_sms.lower())
+    missing_cust = bool(cust_name and cust_name.split()[0].lower() not in raw_sms.lower())
+
+    def _fit_with_opt_out(body: str) -> str:
+        b = re.sub(r'\s*reply\s+stop\s+to\s+opt\s+out\.?\s*$', '', body, flags=re.I).strip().rstrip('.')
+        b = re.sub(r'\s+', ' ', b).strip()
+        suffix = f". {opt_out}" if b else opt_out
+        budget = 160 - len(suffix)
+        if len(b) > budget:
+            b = _trim_word_boundary(b, budget).rstrip('.,;:- ')
+        res = f"{b}{suffix}" if b else opt_out
+        return res[:160]
+
+    needs_rebuild = (not raw_sms) or ((amt or deadline) and (missing_amt or missing_dl or missing_ref or missing_cust))
+    if needs_rebuild:
+        if amt or deadline:
+            if cust_name and ref_id:
+                prefix = f"{cust_name} ({ref_id}): "
+            elif cust_name:
+                prefix = f"{cust_name}: "
+            elif ref_id:
+                prefix = f"Acct {ref_id}: "
+            else:
+                prefix = ""
+            amt_part = f"Pay {amt}" if amt else "Action required"
+            dl_part = f" {deadline}" if deadline else ""
+            url_part = f" {real_url}" if real_url else (" via online portal" if "portal" in clean.lower() else "")
+
+            candidates = [
+                f"{prefix}{amt_part}{dl_part}{url_part}",
+                f"{('Acct ' + ref_id + ': ') if ref_id else ''}{amt_part}{dl_part}{(' ' + real_url) if real_url else ''}",
+                f"{('Acct ' + ref_id + ': ') if ref_id else ''}{amt_part}{dl_part}",
+                f"{amt_part}{dl_part}",
+            ]
+            chosen = None
+            for cand in candidates:
+                built = _fit_with_opt_out(cand)
+                if len(built) <= 160 and (not amt or _norm(amt) in _norm(built)):
+                    chosen = built
+                    break
+            final_sms = chosen or _fit_with_opt_out(f"{amt_part}{dl_part}")
+        else:
+            # Non-billing / general announcement fallback: use real first sentence + real URL if present
+            first_sent = (clean.split('.')[0] if clean else (file_name or "Important Update")).strip()
+            url_part = f" {real_url}" if real_url and real_url not in first_sent else ""
+            final_sms = _fit_with_opt_out(f"{first_sent}{url_part}")
+    else:
+        if has_opt_out and len(raw_sms) <= 160:
+            final_sms = raw_sms
+        else:
+            final_sms = _fit_with_opt_out(raw_sms)
+
+    sms_obj["text"] = final_sms
+    sms_obj["char_count"] = len(final_sms)
+    sms_obj["compliance"] = "Reply STOP to opt out"
+    return sms_obj
 
 
 def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name: str = "") -> dict:
@@ -407,43 +519,19 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
     amt, deadline, ref_id = _extract_key_amount_deadline_ref(source_text)
     channels = parsed.get("channels")
     if isinstance(channels, dict):
-        # Clean fake placeholders across all channel strings
+        # Clean fake placeholders & fabricated URLs across all channel strings
         for ch_obj in channels.values():
             if isinstance(ch_obj, dict):
                 for k, v in list(ch_obj.items()):
                     if isinstance(v, str):
-                        ch_obj[k] = _strip_fake_placeholders(v)
+                        ch_obj[k] = _strip_fake_placeholders(v, source_text)
+
+        # Always enforce SMS accuracy, GSM-160 word-boundary fit, opt-out compliance, and exact char_count
+        sms_obj = channels.get("sms")
+        if isinstance(sms_obj, dict):
+            _enforce_sms_accuracy(sms_obj, source_text, file_name)
 
         if amt or deadline:
-            sms_obj = channels.get("sms")
-            if isinstance(sms_obj, dict):
-                sms_txt = sms_obj.get("text", "")
-                missing_amt = bool(amt and amt.lower().replace(' ', '') not in sms_txt.lower().replace(' ', ''))
-                missing_dl = bool(deadline and deadline.lower() not in sms_txt.lower() and not re.search(r'\b\d+\s*days?\b', sms_txt, re.I))
-                m_cust = re.search(r'(?:customer|dear|client|name)\s*[:\-]\s*([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]+){0,2})', source_text or '', re.I)
-                cust_name = m_cust.group(1).strip() if m_cust else ""
-                missing_cust = bool(cust_name and cust_name.split()[0].lower() not in sms_txt.lower())
-                if missing_amt or missing_dl or (ref_id and ref_id.lower() not in sms_txt.lower()) or missing_cust:
-                    if cust_name and ref_id:
-                        prefix = f"{cust_name} ({ref_id}): "
-                    elif cust_name:
-                        prefix = f"{cust_name}: "
-                    elif ref_id:
-                        prefix = f"Acct {ref_id}: "
-                    else:
-                        prefix = ""
-                    amt_part = f"Pay {amt} " if amt else "Action required "
-                    dl_part = f"{deadline}" if deadline else ""
-                    portal_part = " via online portal" if "portal" in clean.lower() else ""
-                    rebuilt = f"{prefix}{amt_part}{dl_part}{portal_part}. Reply STOP to opt out.".replace(" .", ".")
-                    if len(rebuilt) > 160:
-                        acct_only = f"Acct {ref_id}: " if ref_id else ""
-                        rebuilt = f"{acct_only}{amt_part}{dl_part}. Reply STOP to opt out.".replace(" .", ".")
-                    if len(rebuilt) > 160:
-                        rebuilt = f"{amt_part}{dl_part}. Reply STOP to opt out.".replace(" .", ".")
-                    sms_obj["text"] = rebuilt[:160]
-                    sms_obj["char_count"] = len(sms_obj["text"])
-
             push_obj = channels.get("push")
             if isinstance(push_obj, dict):
                 p_body = push_obj.get("body", "")
@@ -490,7 +578,8 @@ def _enrich_enterprise_adapta_payload(parsed: dict, source_text: str, file_name:
 
     if not isinstance(parsed.get("quality_compliance_report"), list) or not parsed["quality_compliance_report"]:
         sms_txt = parsed.get("channels", {}).get("sms", {})
-        sms_len = len(sms_txt.get("text", "")) if isinstance(sms_txt, dict) else 135
+        sms_str = sms_txt.get("text", "") if isinstance(sms_txt, dict) else ""
+        sms_len = len(sms_str)
         parsed["quality_compliance_report"] = [
             {
                 "check": "Fact Checker (Dates, Amounts & Claims)",
@@ -570,11 +659,11 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "est_engagement": "44% Open Rate · 9.2% CTR"
             },
             "sms": {
-                "text": f"Enterprise Alert: {first_line[:68]}. Review details: https://ent.link/u1 Reply STOP to opt out.",
-                "char_count": 134,
+                "text": f"Enterprise Alert: {first_line}. Reply STOP to opt out.",
+                "char_count": 0,
                 "compliance": "Reply STOP to opt out",
                 "audience": "Subscribed Mobile Contacts",
-                "cta": "Open Secure Link",
+                "cta": "Review Official Notice",
                 "est_engagement": "98% Open Rate · 15% CTR"
             },
             "whatsapp": {
