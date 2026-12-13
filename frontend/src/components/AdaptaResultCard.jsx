@@ -1,3 +1,4 @@
+import { ResultErrorBoundary } from './ErrorBoundary.jsx'
 import React, { useState, useRef } from 'react'
 
 function toText(val, fallback = '') {
@@ -1703,10 +1704,18 @@ function _InnerAdaptaResultCard({ data, guardrails: propGuardrails }) {
   )
 }
 
-export default function AdaptaResultCard(props) {
+function _SafeWrapped_AdaptaResultCard(props) {
   const g = props?.guardrails || props?.data?.guardrails || props?.data?.guardrail_details?.guardrails;
   if (props?.data?.rejected || props?.data?.rejection_details || props?.data?.guardrail_status === 'BLOCKED' || props?.data?.guardrail_details?.blocked || g?.status === 'BLOCKED') {
     return <GuardrailAlertCard data={props?.data} guardrails={g} />;
   }
   return <_InnerAdaptaResultCard {...props} />;
+}
+
+export default function AdaptaResultCard(props) {
+  return (
+    <ResultErrorBoundary data={props?.data || props?.result}>
+      <_SafeWrapped_AdaptaResultCard {...props} />
+    </ResultErrorBoundary>
+  )
 }
