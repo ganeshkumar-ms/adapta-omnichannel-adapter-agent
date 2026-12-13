@@ -633,6 +633,11 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
     grade_num = max(5, min(14, round(avg_wps * 0.45 + 3)))
     read_label = "Universal" if grade_num <= 8 else ("Standard" if grade_num <= 11 else "Executive")
 
+    m_src_url = re.search(r'https?://[^\s<>"\']+', clean)
+    real_url = m_src_url.group(0).rstrip('.,;)') if m_src_url else ""
+    wa_link_line = f"\n\nReview now: {real_url}" if real_url else ""
+    x_link_part = f" {real_url}" if real_url else ""
+
     base = {
         "type": "adaptation",
         "adaptation_readiness": {
@@ -667,9 +672,9 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "est_engagement": "98% Open Rate · 15% CTR"
             },
             "whatsapp": {
-                "text": f"*Official Enterprise Update: {first_line}*\n\n{preview}\n\n*Key Takeaways:*\n• Verified policy and timeline alignment\n• Direct self-service access available\n\nReview now: https://ent.link/wa",
+                "text": f"*Official Enterprise Update: {first_line}*\n\n{preview}\n\n*Key Takeaways:*\n• Verified policy and timeline alignment\n• Direct self-service access available{wa_link_line}",
                 "audience": "Opted-In WhatsApp Contacts",
-                "cta": "Open WhatsApp Link",
+                "cta": "Review Details",
                 "est_engagement": "94% Read Rate · 21% CTR"
             },
             "push": {
@@ -687,10 +692,10 @@ def rule_based_adaptation_fallback(content: str, file_name: str = "") -> dict:
                 "est_engagement": "5.1% Engagement Rate"
             },
             "twitter": {
-                "tweet": f"Official Update: {first_line[:135]}. Read the key highlights and verified timeline: https://ent.link/x #Enterprise #Governance",
+                "tweet": _trim_word_boundary(f"Official Update: {first_line}.{x_link_part} #Enterprise #Governance", 280),
                 "thread_points": [
                     f"Key Detail: {preview[:160]}",
-                    "Access the full specification and support documentation via the official portal link above."
+                    f"Review the full details via {real_url}." if real_url else "Review the full details through official enterprise channels."
                 ],
                 "audience": "Public & Industry Followers",
                 "cta": "View Thread",
