@@ -91,7 +91,7 @@ def get_bedrock_client():
 
 
 MODEL_ID = 'us.amazon.nova-pro-v1:0'
-FALLBACK_MODEL_ID = 'amazon.nova-lite-v1:0'
+FALLBACK_MODEL_ID = 'us.amazon.nova-lite-v1:0'
 
 ADAPTA_SYSTEM_PROMPT = """You are ADAPTA, an Enterprise AI Omnichannel Message Adaptation, Fact-Checking, Brand Voice & Governance Engine.
 Your mission is to take any corporate announcement, policy update, product launch, regulatory notice, campaign brief, or uploaded document and adapt it into **7 ready-to-use channel messages** while enforcing:
@@ -882,7 +882,7 @@ def adapt_message(content: str, file_name: str = "", conversation_history: list 
                 }
                 return parsed
         except Exception as e:
-            print(f"Nova Pro Converse error: {e}, attempting Haiku fallback...")
+            print(f"Nova Pro Converse error: {e}, attempting Nova Lite fallback...")
             response = client.converse(
                 modelId=FALLBACK_MODEL_ID,
                 messages=sanitized_messages,
